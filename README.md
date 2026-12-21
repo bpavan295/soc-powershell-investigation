@@ -3,50 +3,59 @@
 
 ## About This Project
 
-I worked on this project to practice investigating suspicious endpoint activity using Windows Sysmon logs.
+I completed this project to practice investigating suspicious endpoint activity using Windows Sysmon logs.
 
-Instead of setting up another lab, I used a publicly available simulated attack dataset from Splunk Attack Data. My goal was to investigate an encoded PowerShell execution, understand what the command was doing, and determine whether the available evidence showed malicious activity.
+For this investigation, I used a publicly available simulated dataset from Splunk Attack Data. My goal was to identify an encoded PowerShell execution, decode the command, investigate related events, and determine what the available evidence could tell me about the activity.
 
-I approached this as a SOC investigation by reviewing the initial event, decoding the command, checking related process activity, and building a timeline of the events.
+I treated this as a SOC investigation by reviewing the logs, identifying the suspicious process, correlating related events, and documenting my findings.
 
-## Tools and Data Sources
+The original events were collected by Splunk Attack Data. I performed the analysis independently using the supplied dataset.
 
-- Windows Sysmon logs
+## Tools and Technologies
+
+- Windows Sysmon
 - Python
-- PowerShell command analysis
 - XML event analysis
+- PowerShell command analysis
 - MITRE ATT&CK
-- Splunk Attack Data (public simulated dataset)
+- SHA-256 hashing
+- Splunk Attack Data (simulated dataset)
 
-### Dataset Source
+## Dataset Information
 
-I used the following publicly available Sysmon dataset:
+**Source:** [Splunk Attack Data - Encoded PowerShell](https://github.com/splunk/attack_data/tree/master/datasets/attack_techniques/T1059.001/encoded_powershell)
 
-[Splunk Attack Data - Encoded PowerShell](https://github.com/splunk/attack_data/tree/master/datasets/attack_techniques/T1059.001/encoded_powershell)
+The dataset contains 1,185 Sysmon events from a simulated Windows environment.
 
-The dataset contains 1,185 Sysmon events collected from a simulated Windows environment.
+| Dataset Detail | Value |
+|---|---|
+| Total events | 1,185 |
+| First event (UTC) | 2021-01-19 13:20:18 |
+| Last event (UTC) | 2021-01-19 13:28:22 |
+| Investigated host | win-dc-397.attackrange.local |
+| Investigation case ID | SOC-003 |
 
-I used the dataset for investigation practice. I did not generate the original events myself.
+I did not generate the original Sysmon telemetry. I used it to practice the investigation process.
 
-## Investigation Objective
+## Investigation Objectives
 
-My objective was to answer a few questions:
+I wanted to answer the following questions:
 
-- What PowerShell command was executed?
-- What did the encoded argument contain?
-- Which process launched PowerShell?
-- What other events were related to the execution?
-- Was there evidence of network activity or persistence?
-- Did the available evidence support a malicious or benign conclusion?
+1. What PowerShell command was executed?
+2. What did the encoded argument contain?
+3. Which process launched PowerShell?
+4. What other events were associated with the execution?
+5. Was there evidence of network communication or persistence?
+6. Did the available evidence support a malicious or benign conclusion?
 
-## Initial Log Review
+## 1. Initial Log Review
 
-I started by reviewing the Sysmon XML events and identifying the event types available in the dataset.
+I started by reviewing the available Sysmon events and counting each event type.
 
-### Event Distribution
+### Sysmon Event Distribution
 
-| Sysmon Event ID | Event Type | Count |
-|-----------------|------------|-------|
+| Event ID | Description | Count |
+|---|---|---|
 | 1 | Process Creation | 64 |
 | 10 | Process Access | 1,015 |
 | 11 | File Creation | 3 |
@@ -54,39 +63,48 @@ I started by reviewing the Sysmon XML events and identifying the event types ava
 | 22 | DNS Query | 52 |
 | **Total** | | **1,185** |
 
-This helped me understand which types of telemetry were available before investigating the PowerShell activity.
+This gave me an overview of the available telemetry before I focused on the PowerShell execution.
 
-## Suspicious PowerShell Execution
+![Sysmon Event Distribution](screenshots/P3-E01-Sysmon-Event-Distribution.png)
 
-I identified a PowerShell process creation event with the following details:
+## 2. Identifying the Suspicious PowerShell Process
+
+During the investigation, I identified a Sysmon Event ID 1 showing an encoded PowerShell execution.
+
+### Process Details
 
 | Field | Value |
-|-------|-------|
-| Sysmon Event ID | 1 |
+|---|---|
+| Event ID | 1 - Process Creation |
 | Event Record ID | 33445 |
 | Timestamp (UTC) | 2021-01-19 13:27:04.921 |
 | Host | win-dc-397.attackrange.local |
 | User | ATTACKRANGE\Administrator |
+| Process | powershell.exe |
 | Process ID | 5948 |
 | Parent Process | cmd.exe |
 | Parent PID | 4936 |
 | Integrity Level | High |
 
-The PowerShell command line contained the arguments:
+The PowerShell command included:
 
 ```text
 -Exec bypass -enc
 ```
 
-These arguments caught my attention because they can be used to bypass PowerShell execution policy and run Base64-encoded commands.
+These arguments stood out because they can be used to bypass PowerShell execution policy and execute an encoded command.
 
-However, these arguments alone do not prove malicious activity.
+The command was also running with elevated privileges on a simulated domain controller, which made it worth investigating further.
 
-## Decoding the PowerShell Command
+However, I did not assume that the execution was malicious based only on these arguments.
 
-PowerShell's `-EncodedCommand` argument commonly uses Base64-encoded UTF-16LE text.
+![Encoded PowerShell Execution](screenshots/P3-E02-Encoded-PowerShell-Execution.png)
 
-I used Python to decode the encoded argument from the process creation event.
+## 3. Decoding the PowerShell Command
+
+I extracted the Base64-encoded argument from the process creation event.
+
+PowerShell's encoded command parameter commonly uses UTF-16LE text, so I used Python to decode the argument.
 
 The decoded command was:
 
@@ -94,26 +112,34 @@ The decoded command was:
 Write-Host "Hello World"
 ```
 
-The decoded command only prints a message.
+The command simply prints a message to the console.
 
-Although the execution method was suspicious, the decoded content did not contain an obvious malicious payload.
+This was an important finding because the original command-line arguments looked suspicious, but the decoded content did not contain an obvious malicious payload.
 
-This was an important part of the investigation because the command-line arguments initially looked more suspicious than the actual decoded command.
+I recorded the decoded result and continued reviewing the surrounding activity instead of immediately treating the event as a confirmed attack.
 
-## Correlating Related Events
+![PowerShell Payload Decoding](screenshots/P3-E03-PowerShell-Payload-Decoding.png)
 
-After identifying the PowerShell process, I used its ProcessGuid to search for related Sysmon events.
+## 4. Process Correlation
 
-I found 10 correlated events:
+Next, I used the PowerShell ProcessGuid to identify related Sysmon events.
+
+**ProcessGuid:**
+
+```text
+{E983936C-DE28-6006-9809-00000000A301}
+```
+
+I identified 10 correlated events.
 
 | Event ID | Description | Count |
-|----------|-------------|-------|
-| 1 | PowerShell process creation | 1 |
-| 10 | Other processes accessing PowerShell | 8 |
-| 11 | File creation | 1 |
+|---|---|---|
+| 1 | Process Creation | 1 |
+| 10 | Process Access | 8 |
+| 11 | File Creation | 1 |
 | **Total** | | **10** |
 
-The ProcessAccess events included activity involving processes such as:
+The process access events involved:
 
 - cmd.exe
 - csrss.exe
@@ -123,124 +149,205 @@ The ProcessAccess events included activity involving processes such as:
 
 These events showed other processes accessing the PowerShell process.
 
-I did not interpret them as evidence that PowerShell was accessing LSASS or performing credential dumping.
+Although `lsass.exe` appeared in the correlated events, I did not interpret this as credential dumping. The recorded access direction was from LSASS to PowerShell, not PowerShell to LSASS.
 
-## File Creation Activity
+The correlation helped me understand what was happening around the process without assuming that every related event was malicious.
 
-I also found a Sysmon Event ID 11 associated with the PowerShell process.
+![Process Correlation](screenshots/P3-E04-Process-Correlation.png)
 
-The file path was:
+## 5. File Creation and DNS Investigation
+
+### File Creation
+
+I found one Sysmon Event ID 11 associated with the PowerShell process.
+
+The created file was:
 
 ```text
 C:\Users\Administrator\AppData\Local\Temp\__PSScriptPolicyTest_1py4clft.gbo.ps1
 ```
 
-This filename is consistent with a temporary file PowerShell creates while checking script execution policy.
+The filename is consistent with a temporary PowerShell execution-policy test file.
 
-I did not find evidence that this file was a malicious payload.
+I did not identify evidence that this file contained a malicious payload.
 
-## DNS and Registry Review
+### DNS Activity
 
-I checked the available DNS and registry events for additional suspicious activity.
+The dataset contained 52 Sysmon Event ID 22 DNS Query events.
 
-### DNS
+I checked for DNS activity associated with the investigated PowerShell ProcessGuid, but I did not find a matching DNS event.
 
-The dataset contained 52 Sysmon DNS Query events.
+This does not prove that the process made no network connections.
 
-I did not find a DNS event associated with the investigated PowerShell ProcessGuid.
+The dataset did not contain Sysmon Event ID 3 (Network Connection), so I could not fully verify network behavior from the available telemetry.
 
-This does not prove that the process had no network activity. The available dataset did not include Sysmon Event ID 3 (Network Connection), which limited network visibility.
+### Registry Activity
 
-### Registry
+The dataset also contained 51 Sysmon Event ID 13 Registry Value Set events.
 
-The dataset contained 51 Registry Value Set events.
+I reviewed the available registry telemetry and did not identify registry persistence activity linked to the investigated PowerShell process.
 
-I reviewed the available registry telemetry and did not identify persistence activity linked to the investigated PowerShell process.
+These findings are limited to the supplied dataset.
 
-This finding is limited to the events available in the dataset.
+![File Creation and DNS Correlation](screenshots/P3-E05-File-Creation-DNS-Correlation.png)
 
-## Investigation Timeline
+## 6. Investigation Timeline
 
-I organized the related events into a timeline to understand the sequence of activity.
+I created a timeline using the correlated Sysmon events to understand the sequence of activity.
 
-The correlated PowerShell events occurred within approximately 121 milliseconds.
+| Time (UTC) | Event ID | Activity |
+|---|---|---|
+| 13:27:04.923423 | 1 | PowerShell process created |
+| 13:27:04.923651 | 10 | cmd.exe accessed PowerShell |
+| 13:27:04.923800 | 10 | csrss.exe accessed PowerShell |
+| 13:27:04.924905 | 10 | conhost.exe accessed PowerShell |
+| 13:27:04.953760 | 10 | svchost.exe accessed PowerShell |
+| 13:27:04.966459 | 11 | PowerShell temporary file created |
+| 13:27:05.004903 | 10 | lsass.exe accessed PowerShell |
+| 13:27:05.004972 | 10 | lsass.exe accessed PowerShell |
+| 13:27:05.044049 | 10 | svchost.exe accessed PowerShell |
+| 13:27:05.044207 | 10 | svchost.exe accessed PowerShell |
 
-The timeline included:
+The correlated events occurred within approximately 121 milliseconds.
 
-1. PowerShell process creation.
-2. Process access activity involving the PowerShell process.
-3. Temporary PowerShell execution-policy test file creation.
+The timeline showed the PowerShell process creation, surrounding process access events, and the temporary file creation.
 
-I used the event timestamps and ProcessGuid to connect the related records.
+![Investigation Timeline](screenshots/P3-E06-Investigation-Timeline.png)
 
-## MITRE ATT&CK Mapping
+The complete timeline is available here:
 
-The observed behavior is consistent with:
+[View Investigation Timeline (CSV)](findings/SOC-003-timeline.csv)
 
-- Technique: T1059.001
-- Name: PowerShell
-- Tactic: Execution
+## 7. MITRE ATT&CK Mapping
 
-The encoded PowerShell command demonstrated the technique, but the available evidence did not establish that a successful compromise occurred.
+The observed activity maps to:
 
-## Investigation Assessment
+| Field | Value |
+|---|---|
+| Technique ID | T1059.001 |
+| Technique | PowerShell |
+| Tactic | Execution |
 
-The encoded PowerShell execution was a valid detection opportunity because the process used `-enc` and `-Exec bypass`.
+The use of PowerShell with an encoded command is consistent with this technique.
 
-However, the decoded command was:
+However, identifying a technique does not automatically establish that the execution was malicious or that a compromise occurred.
+
+## 8. Investigation Findings
+
+My investigation identified the following:
+
+- An encoded PowerShell command executed under an administrator account.
+- The command used `-Exec bypass` and `-enc`.
+- The decoded payload was `Write-Host "Hello World"`.
+- The parent process was `cmd.exe`.
+- I correlated 10 Sysmon events using the PowerShell ProcessGuid.
+- A temporary PowerShell execution-policy test file was created.
+- I did not identify a DNS query linked to the investigated ProcessGuid.
+- I did not identify related registry persistence activity.
+- The available telemetry did not establish a malicious payload or confirmed compromise.
+
+## 9. Final Assessment
+
+**Disposition: Suspicious technique observed; no confirmed malicious payload in available telemetry; pending contextual validation.**
+
+The PowerShell execution was suspicious because of its encoded command, execution-policy bypass argument, elevated privileges, and execution on a simulated domain controller.
+
+However, decoding the command revealed only:
 
 ```powershell
 Write-Host "Hello World"
 ```
 
-I did not identify a malicious payload, confirmed persistence, or confirmed network communication associated with this execution in the available telemetry.
+Based on the available events, the activity appeared consistent with benign or simulated testing.
 
-My assessment was that the activity was likely benign or simulated, but it would require additional context before closing it as benign in a real SOC.
+I would not automatically close the alert as benign in a real SOC without confirming the context.
 
-For example, I would want to confirm whether the activity was part of authorized testing, administration, or a known change.
+Before closing the investigation, I would want to verify:
 
-Without that confirmation, I would keep the event under investigation or escalate it according to the organization's procedures.
+- Whether the execution was part of authorized testing or administration.
+- Whether the host owner recognized the activity.
+- Whether other suspicious commands were executed around the same time.
+- Whether additional endpoint or network telemetry showed malicious behavior.
 
-## Limitations
+If the execution was unauthorized, involved additional suspicious activity, or could not be explained through approved testing, I would escalate it for further investigation.
 
-- The dataset was publicly available simulated attack data, not logs from my own endpoint.
-- The dataset did not contain Sysmon Event ID 3, limiting network connection visibility.
-- The absence of a DNS event does not prove that no network activity occurred.
-- The investigation focused on the identified PowerShell process and related ProcessGuid events.
-- Additional parent-process and surrounding activity analysis would strengthen the assessment.
-- The available evidence did not establish malicious intent or confirmed compromise.
+## 10. Investigation Limitations
 
-## What I Learned
+This investigation had several limitations:
 
-This project helped me practice:
+- I used third-party simulated telemetry rather than logs generated in my own lab.
+- The dataset did not contain Sysmon Event ID 3 network connection events.
+- No matching DNS event does not prove that no network communication occurred.
+- My correlation focused on the investigated PowerShell ProcessGuid.
+- Additional parent-process ancestry and broader process activity review could provide more context.
+- I did not have a full host forensic image or complete network telemetry.
+- I could not independently verify whether the activity was authorized.
 
-- Reading and interpreting Sysmon events.
-- Investigating suspicious process creation.
+I documented these limitations because they affect how confidently I can classify the event.
+
+## 11. Project Evidence and Findings
+
+I saved the investigation screenshots and supporting files so the analysis can be reviewed.
+
+### Screenshots
+
+| Evidence | Description |
+|---|---|
+| [P3-E01](screenshots/P3-E01-Sysmon-Event-Distribution.png) | Sysmon event distribution |
+| [P3-E02](screenshots/P3-E02-Encoded-PowerShell-Execution.png) | Encoded PowerShell process creation |
+| [P3-E03](screenshots/P3-E03-PowerShell-Payload-Decoding.png) | Base64 payload decoding |
+| [P3-E04](screenshots/P3-E04-Process-Correlation.png) | ProcessGuid event correlation |
+| [P3-E05](screenshots/P3-E05-File-Creation-DNS-Correlation.png) | File creation and DNS review |
+| [P3-E06](screenshots/P3-E06-Investigation-Timeline.png) | Investigation timeline |
+
+### Investigation Files
+
+- [Investigation Findings - JSON](findings/SOC-003-investigation.json)
+- [Investigation Timeline - CSV](findings/SOC-003-timeline.csv)
+- [Evidence Integrity Hashes - SHA-256](findings/SOC-003-hashes.sha256)
+
+The SHA-256 file contains hashes for the original Sysmon log and my investigation JSON.
+
+I verified both hashes locally before uploading the findings. I retained the original Sysmon log locally rather than redistributing the third-party dataset.
+
+### Original Data Source
+
+[Splunk Attack Data - Encoded PowerShell Dataset](https://github.com/splunk/attack_data/tree/master/datasets/attack_techniques/T1059.001/encoded_powershell)
+
+## 12. What I Learned
+
+This project helped me improve my understanding of:
+
+- Investigating suspicious Windows process creation.
+- Reading Sysmon XML events.
 - Decoding Base64-encoded PowerShell commands.
 - Correlating events using ProcessGuid.
-- Reviewing process access, file creation, DNS, and registry activity.
-- Building an investigation timeline.
-- Separating suspicious techniques from confirmed malicious behavior.
-- Documenting findings and investigation limitations.
+- Understanding the direction of process access activity.
+- Reviewing file creation, DNS, and registry telemetry.
+- Creating a chronological investigation timeline.
+- Mapping observed behavior to MITRE ATT&CK.
+- Distinguishing suspicious behavior from confirmed malicious activity.
+- Writing an evidence-based SOC investigation report.
 
-The biggest lesson for me was that a suspicious command line does not always mean the underlying activity is malicious. The surrounding evidence and context matter before reaching a conclusion.
+The biggest lesson I learned was that suspicious execution methods do not always mean the underlying command is malicious.
 
-## Future Improvements
+Decoding the command and reviewing the surrounding telemetry helped me make a more informed assessment.
 
-I plan to expand the investigation by:
+## 13. Future Improvements
 
-- Reviewing parent-process ancestry above cmd.exe.
-- Checking other process creation events for related activity.
-- Performing a time-window DNS investigation.
+I plan to expand this investigation by:
+
+- Reviewing the parent-process ancestry above `cmd.exe`.
+- Searching the remaining process creation events for additional encoded commands.
+- Performing a broader time-window DNS analysis.
 - Writing a Sigma detection rule for encoded PowerShell.
-- Converting the detection into KQL for Microsoft Sentinel.
-
-## Project Evidence
-
-I will add the investigation screenshots, event timeline, and findings files to this repository.
-
-The original dataset is available through the Splunk Attack Data link above.
+- Translating the detection logic into Microsoft Sentinel KQL.
+- Adding more investigation context and escalation criteria.
 
 ## Skills Practiced
 
-Sysmon, Windows Event Logs, PowerShell Analysis, Python, XML Log Analysis, Event Correlation, Alert Triage, Incident Investigation, MITRE ATT&CK, and Security Reporting.
+**Security Operations:** Alert Triage, Endpoint Investigation, Event Correlation, Incident Analysis, Security Reporting
+
+**Technical Skills:** Windows Sysmon, PowerShell, Python, XML Logs, Base64 Decoding, SHA-256, Timeline Analysis
+
+**Frameworks:** MITRE ATT&CK T1059.001
