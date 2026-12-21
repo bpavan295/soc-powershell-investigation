@@ -1,0 +1,11 @@
+timestamp_utc,event_id,record_id,image,target
+2021-01-19T13:27:04.923423100Z,1,33445,C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe,
+2021-01-19T13:27:04.923651400Z,10,33446,C:\Windows\system32\cmd.exe,C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe
+2021-01-19T13:27:04.923800000Z,10,33447,C:\Windows\system32\csrss.exe,C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe
+2021-01-19T13:27:04.924905500Z,10,33452,C:\Windows\system32\conhost.exe,C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe
+2021-01-19T13:27:04.953760100Z,10,33453,C:\Windows\system32\svchost.exe,C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe
+2021-01-19T13:27:04.966459600Z,11,33454,C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe,C:\Users\Administrator\AppData\Local\Temp\__PSScriptPolicyTest_1py4clft.gbo.ps1
+2021-01-19T13:27:05.004903400Z,10,33455,C:\Windows\system32\lsass.exe,C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe
+2021-01-19T13:27:05.004972500Z,10,33456,C:\Windows\system32\lsass.exe,C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe
+2021-01-19T13:27:05.044049400Z,10,33457,C:\Windows\system32\svchost.exe,C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe
+2021-01-19T13:27:05.044207700Z,10,33458,C:\Windows\system32\svchost.exe,C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe

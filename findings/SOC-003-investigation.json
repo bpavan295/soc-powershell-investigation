@@ -1,0 +1,24 @@
+{
+  "case_id": "SOC-003",
+  "title": "Suspicious Encoded PowerShell Execution",
+  "source": "Splunk Attack Data — third-party simulated Sysmon dataset",
+  "host": "win-dc-397.attackrange.local",
+  "total_events": 1185,
+  "first_event_utc": "2021-01-19T13:20:18.798986600Z",
+  "last_event_utc": "2021-01-19T13:28:22.416202300Z",
+  "investigated_process": "powershell.exe",
+  "process_id": 5948,
+  "process_guid": "{E983936C-DE28-6006-9809-00000000A301}",
+  "process_creation_utc": "2021-01-19 13:27:04.921",
+  "parent_process": "cmd.exe",
+  "decoded_command": "Write-Host \"Hello World\"",
+  "correlated_events": {
+    "process_creation": 1,
+    "process_access": 8,
+    "file_creation": 1,
+    "dns_query": 0
+  },
+  "registry_review": "No related PowerShell registry modifications identified",
+  "disposition": "Suspicious technique observed; no confirmed malicious payload in available telemetry; pending contextual validation",
+  "limitations": "Assessment limited to supplied Sysmon telemetry; no full host or network forensic image"
+}
